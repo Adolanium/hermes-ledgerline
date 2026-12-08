@@ -33,7 +33,7 @@ import { jsx, jsxs } from 'react/jsx-runtime'
 const PLUGIN_ID = 'ledgerline'
 const PLUGIN_NAME = 'Ledgerline'
 const ROUTE = '/ledgerline'
-const VERSION = '0.1.8'
+const VERSION = '0.1.11'
 const PAGE_SIZE = 100
 const KNOWN_ROWS_CAP = 1000
 // Enough daily rows to cover the 1st of a 31-day month on its 31st.
@@ -84,8 +84,7 @@ function describeCapabilities({ sdk, host, bridge }) {
     usePluginI18n: has(sdk, 'usePluginI18n'),
     compactNumber: has(sdk, 'compactNumber'),
     streamdown: !!(sdk && sdk.Streamdown),
-    bridgeApi: has(bridge, 'api'),
-    bridgeVersion: has(bridge, 'getVersion')
+    bridgeApi: has(bridge, 'api')
   }
 }
 
@@ -193,7 +192,9 @@ function createDataLayer({ host, bridge }) {
     }
 
     try {
-      const r = await cli(['version'], { timeout: 30 })
+      // `hermes --version`: current Hermes dropped the `version` subcommand
+      // (exit 2, "not a hermes command"), and every release answers the flag.
+      const r = await cli(['--version'], { timeout: 30 })
       probe.cliExec = { ok: r.code === 0, code: r.code === 0 ? '' : `exit-${r.code}` }
     } catch (error) {
       probe.cliExec = { ok: false, code: error.code || 'cli-failed' }
@@ -1944,7 +1945,19 @@ const {
   cn
 } = sdk
 
-const bridge = typeof window !== 'undefined' ? window.hermesDesktop : undefined
+// The one native door Ledgerline reads (catalog rule 8 asks for the narrowest
+// form plus the missing hook): the Desktop's core REST client,
+// window.hermesDesktop.api, and nothing else on that bridge. Session lists
+// with tokens and cost, session detail and messages, full-text search, usage
+// analytics, cron delivery targets and cron creation with a delivery target
+// have no gateway JSON-RPC and no SDK route. Missing SDK hook: a profile-aware
+// host door to the core /api/* routes (what ctx.rest is for a plugin's own
+// namespace), e.g. host.api(path, { method, body, profile, timeoutMs }).
+const bridge = (() => {
+  const desktop = typeof window !== 'undefined' ? window.hermesDesktop : undefined
+  const api = desktop && desktop.api
+  return typeof api === 'function' ? Object.freeze({ api: request => api.call(desktop, request) }) : undefined
+})()
 const capabilities = describeCapabilities({ sdk, host, bridge })
 const data = createDataLayer({ host, bridge })
 
@@ -2340,6 +2353,69 @@ const EN = {
   toolDone: 'done',
   cacheShort: 'cache',
   anEmpty: '(empty answer)',
+}
+
+// The redesigned shell says Chats, Agents, Routines and Machine where classic
+// says sessions, profiles, cron jobs and gateway. Only the keys whose words
+// differ are here; ctx.i18n.register merges them over the bundles in the
+// redesigned shell and classic reads the bundles verbatim.
+const EN_REDESIGN = {
+  subtitle: 'live cost and chat intelligence',
+  tabSessions: 'Chats',
+  aboutHeading: 'About this desktop and machine',
+  profile: 'agent',
+  loading: 'loading chats…',
+  noSessions: 'No chats match.',
+  sessions: 'chats',
+  fromRpc: 'chat list from RPC only: no tokens or cost on this machine path',
+  scopeLost: 'all-agents list is not available on this path: showing the active agent only',
+  pickSession: 'Pick a chat to see its detail.',
+  trueCostTip: 'Combined cost requires a documented accounting convention from the machine.',
+  accountingUnknown: 'Combined cost unknown: the machine does not say whether parent costs include subagents. Recorded rows are shown separately.',
+  trueCostAdded: 'chat row was missing child spend; those dollars are added here',
+  ownWork: 'this chat',
+  childNotListed: 'Child chat is not in the current list. Open it in chat if the desktop supports it.',
+  copied: 'chat id copied',
+  noCalls: 'No tool calls in this chat.',
+  noSubagents: 'No subagents in this chat.',
+  liveNoSession: 'No focused chat.',
+  liveTools: 'tools this chat',
+  noTimeline: 'No live events for this chat in this desktop yet.',
+  liveOnlyOwn: 'Live events exist only for chats this desktop drives.',
+  ovSessions: 'chats',
+  budgetSession: 'per-chat budget (USD)',
+  budgetMonthSum: 'monthly budget (USD), sum of agent budgets',
+  budgetHelp: 'Calendar month, kept per agent (per connection). Alerts at 80% and 100%.',
+  alertSessionOver: 'A chat went over its budget',
+  alertSessionNear: 'A chat is near its budget',
+  budgetSessionLabel: 'chat budget (USD)',
+  anQuickTip: 'One stateless model call (llm.oneshot). No chat is created.',
+  anAuditTip: 'Opens a new chat with the digest as context and streams the answer here.',
+  anBackgroundTip: 'Runs headless inside the focused live chat and toasts when done.',
+  anBackgroundNeedsLive: 'Background audit needs a live focused chat in this desktop.',
+  anOpenSession: 'open audit chat',
+  anNoDoor: 'This machine does not expose the method this rung needs.',
+  alChannelsHelp: 'Budget alerts always toast in the app. Pick a messaging target and they are also pushed there with hermes send, using the credentials the machine already has. Nothing is sent until you pick one.',
+  alNoTargets: 'No messaging platform is configured on this machine. Set one up in Messaging first.',
+  alLoading: 'asking the machine…',
+  rpTitle: 'report routines',
+  rpHelp: 'A routine on the Hermes machine writes the report with the agent and delivers it to the channel you pick. One agent turn per run.',
+  rpCreate: 'create report routine',
+  rpCreated: 'report routine created',
+  rpJobs: 'routines',
+  rpNoJobs: 'No report routines yet.',
+  rpOtherJobs: 'other routines on this machine',
+  rpCostNote: 'Rough cost per run: one agent turn on the default model, about the same as one short chat (recent average {usd}).',
+  searchContentHint: 'full-text search over message content on the machine',
+  noHits: 'No chats match that text.',
+  scanned: 'scanned {n} chats',
+  archivedTip: 'include archived chats',
+  scopeTip: 'Which agent to show. Budgets, scans and saved answers are kept per agent.',
+  scopeAll: 'all agents',
+  ovByProfile: 'by agent',
+  anOwnerChanged: 'The agent or connection changed. Return to that agent and run it again.',
+  anNoRoute: 'Connect the agent this chat belongs to before running analysis.',
+  anBackgroundNeedsProfile: 'Background audit needs a live chat on the same agent.'
 }
 
 const ZH = {
@@ -4718,7 +4794,7 @@ function DailyBars({ t, daily, days }) {
           return jsx('div', {
             style: { ...bar, height: 88 },
             children: jsx(Tip, {
-              label: `${d.day}: ${fmtUsd(usd)}, ${d.sessions} sessions, ${fmtPct(cacheShare)} ${t('cacheReadShare')}`,
+              label: `${d.day}: ${fmtUsd(usd)}, ${d.sessions} ${t('ovSessions')}, ${fmtPct(cacheShare)} ${t('cacheReadShare')}`,
               children: jsx('div', {
                 style: {
                   width: '100%',
@@ -4780,9 +4856,9 @@ function ProfileTable({ t, profiles, monthProfiles, rows, days }) {
       jsx('div', { style: { fontSize: '0.6875rem', color: text.tertiary, marginBottom: 4 }, children: t('ovByProfile') }),
       ...profiles.map(p =>
         jsxs('div', {
-          style: { display: 'flex', gap: 10, alignItems: 'baseline', fontSize: '0.75rem', padding: '2px 0' },
+          style: { display: 'flex', gap: 10, alignItems: 'baseline', fontSize: '0.75rem', padding: '2px 0', flexWrap: 'wrap', minWidth: 0 },
           children: [
-            jsx('span', { style: { fontFamily: mono, color: p.ok ? text.primary : text.red, minWidth: 220 }, children: p.profile }),
+            jsx('span', { style: { fontFamily: mono, color: p.ok ? text.primary : text.red, minWidth: 120 }, children: p.profile }),
             jsx('span', { style: { fontFamily: mono, color: text.secondary, minWidth: 70 }, children: p.ok ? fmtUsd(p.spend) : t('ovProfileUnreadable') }),
             p.ok ? jsx('span', { style: { color: text.tertiary }, children: `${p.sessions} ${t('ovSessions')}, ${fmtCount(p.tokens)} tokens, ${fmtPct(rowsCacheRate(rows, days, Date.now(), p.profile) ?? p.cacheHitRate)} ${t('ovCache')}` }) : null,
             (() => {
@@ -4805,11 +4881,11 @@ function TaskTable({ t, byTask }) {
       jsx('div', { style: { fontSize: '0.6875rem', color: text.tertiary, marginBottom: 4 }, children: t('ovByTask') }),
       ...byTask.slice(0, 8).map(x =>
         jsxs('div', {
-          style: { display: 'flex', gap: 10, alignItems: 'baseline', fontSize: '0.75rem', padding: '2px 0' },
+          style: { display: 'flex', gap: 10, alignItems: 'baseline', fontSize: '0.75rem', padding: '2px 0', flexWrap: 'wrap', minWidth: 0 },
           children: [
-            jsx('span', { style: { fontFamily: mono, color: text.primary, minWidth: 220 }, children: x.task || '(main)' }),
+            jsx('span', { style: { fontFamily: mono, color: text.primary, minWidth: 120 }, children: x.task || '(main)' }),
             jsx('span', { style: { fontFamily: mono, color: text.secondary, minWidth: 70 }, children: fmtUsd(x.estimated) }),
-            jsx('span', { style: { color: text.tertiary }, children: `${fmtCount(x.input)} ${t('liveIn')} / ${fmtCount(x.output)} ${t('liveOut')}, ${x.apiCalls} ${t('liveCalls')}, ${x.models.join(', ')}` })
+            jsx('span', { style: { color: text.tertiary, flex: '1 1 180px', minWidth: 0, overflowWrap: 'anywhere' }, children: `${fmtCount(x.input)} ${t('liveIn')} / ${fmtCount(x.output)} ${t('liveOut')}, ${x.apiCalls} ${t('liveCalls')}, ${x.models.join(', ')}` })
           ]
         }, x.task)
       )
@@ -5815,7 +5891,7 @@ export default {
     }
 
     if (ctx.i18n && typeof ctx.i18n.register === 'function') {
-      onDispose(ctx.i18n.register({ en: EN, zh: ZH, 'zh-hant': ZH_HANT, ja: JA, ar: AR, ru: RU }))
+      onDispose(ctx.i18n.register({ en: EN, zh: ZH, 'zh-hant': ZH_HANT, ja: JA, ar: AR, ru: RU }, { redesign: { en: EN_REDESIGN } }))
     }
 
     const contributions = [
