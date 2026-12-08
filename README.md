@@ -20,7 +20,7 @@
 
 </div>
 
-<img width="1002" height="958" alt="ledgerline" src="https://github.com/user-attachments/assets/6f0911eb-f684-4e25-82d5-9cc832f855fa" />
+<img width="1440" height="858" alt="Ledgerline overview in the redesigned Hermes Desktop" src="assets/desktop-redesign.png" />
 
 ## Powered by Hermes
 
