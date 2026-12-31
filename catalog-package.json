@@ -1,6 +1,6 @@
 {
   "name": "hermes-ledgerline",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "description": "Inspect session costs and usage in Hermes Desktop.",
   "updater": "shared",
   "companions": []
